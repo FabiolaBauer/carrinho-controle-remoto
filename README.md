@@ -2,7 +2,7 @@
 
 Firmware dos dois ESP32 do trabalho de Sistemas Embarcados (Grau B): **controle** (1 joystick) e **carrinho** (ponte H, 2 motores DC, HC-SR04, leitura de bateria). Comunicação por ESP-NOW. A referência técnica é o [ESPECIFICACAO_CODIGO.md](ESPECIFICACAO_CODIGO.md).
 
-**Situação atual:** o **carrinho** e o **controle** estão implementados e compilam, mas **nenhum dos dois foi testado no hardware**. Ver o checklist na seção 12.
+**Situação atual (25/11/2026):** o **carrinho** e o **controle** estão implementados, gravados e **funcionando juntos no hardware**: enlace ESP-NOW, direção pelo joystick, parada ao soltar o joystick e parada por obstáculo a 15 cm. Os ensaios formais T1 a T6, com 10 repetições e medição de tempo, **ainda não foram feitos**. Ver a seção 12 e os problemas encontrados na seção 15.
 
 ---
 
@@ -120,6 +120,8 @@ idf.py -B build_bench -D SDKCONFIG=build_bench/sdkconfig -p COMx flash monitor
 
 - Placa nova: use `idf.py -p COMx flash -a` para forçar a gravação completa.
 - Para sair do monitor: `Ctrl+]`.
+- Se a gravação ficar em `Connecting......` e falhar, **segure o botão BOOT** da placa até a gravação começar.
+- `Failed to detect the default serial port` ou `Acesso negado` na porta: outro programa está com a COM aberta, geralmente um `idf.py monitor` esquecido em outro terminal do VS Code. Feche esse terminal (ícone da lixeira) e passe a porta com `-p COMx`.
 - Alternativa da seção 15.2: `idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.bench" build` na pasta padrão. Nesse caso, **apague o `sdkconfig`** ao trocar entre os modos.
 
 ### 4.2 Controle
@@ -250,8 +252,9 @@ No boot, logo depois de subir o rádio, o controle mede o centro dos dois eixos:
 
 - **Deixe o joystick solto até aparecer `Centro calibrado: X=... Y=...`.** Se ele estiver inclinado durante a calibração, essa posição vira o "centro".
 - Centro fora de **1500 a 2600** gera o aviso `Centro do eixo ... fora do esperado`. O firmware continua, mas confira a ligação do joystick (VCC em 3V3, VRx e VRy nos pinos certos).
+- **`X=4095 Y=4095` nos dois eixos:** os pinos estão presos em 3,3 V e o controle só manda neutro (o carrinho não anda). Causa típica: GND do joystick sem contato ou módulo com defeito. Aconteceu no teste de 25/11 e foi resolvido trocando o joystick. Com o joystick bom, o centro fica perto de 2000 (ex.: `X=1966 Y=1922`).
 - Os extremos são 0 e 4095 (12 bits), com escalas separadas para cada lado do centro. Assim o centro físico vira 0 mesmo que não esteja no meio da faixa.
-- Depois vem a zona morta, com reescala contínua: **10% no eixo Y** (`DEADZONE_PCT`) e **25% no eixo X** (`DEADZONE_X_PCT`). A zona maior no X deixa andar reto mesmo com o joystick um pouco torto. Se ainda virar sem querer, aumente `DEADZONE_X_PCT`; se demorar demais para começar a virar, diminua.
+- Depois vem a zona morta, com reescala contínua: **20% no eixo Y** (`DEADZONE_PCT`) e **25% no eixo X** (`DEADZONE_X_PCT`). A zona maior no X deixa andar reto mesmo com o joystick um pouco torto. Se ainda virar sem querer, aumente `DEADZONE_X_PCT`; se demorar demais para começar a virar, diminua.
 - Para inverter um eixo, use `INVERT_X` ou `INVERT_Y` no `config.h`. O eixo Y para a frente deve dar valor **positivo**, e o eixo X para a direita também.
 
 ### 9.2 Envio
@@ -353,7 +356,7 @@ O build para `esp32` **compila sem warnings**, mas **não foi gravado nem execut
 
 ## 11. Aceitação em bancada (seção 9.2): procedimento
 
-Nenhum destes testes foi executado ainda: dependem do hardware montado. Em todos, deixe o monitor serial aberto no carrinho (`idf.py -p COMx monitor`) e anote os timestamps dos eventos.
+Os ensaios formais abaixo ainda não foram executados (o teste funcional de 25/11 está na seção 12.1). Em todos, deixe o monitor serial aberto no carrinho (`idf.py -p COMx monitor`) e anote os timestamps dos eventos.
 
 | Teste | Requisito | Procedimento | Critério |
 | --- | --- | --- | --- |
@@ -378,10 +381,38 @@ Nenhum destes testes foi executado ainda: dependem do hardware montado. Em todos
 - [x] `test_apps/logic_host` compila para `esp32` sem warnings.
 - [ ] `test_apps/logic_host` no alvo linux (não funciona no Windows, ver 10.1).
 - [ ] `test_apps/logic_host` executado num ESP32.
-- [ ] Gravação e teste do carrinho no hardware.
-- [ ] Gravação e teste do controle no hardware (calibração, LED, telemetria).
-- [ ] Testes de aceitação T1 a T6.
-- [ ] MACs reais em `config_macs.h` (local, fora do git).
+- [x] Gravação e teste funcional do carrinho no hardware (25/11/2026, seção 12.1).
+- [x] Gravação e teste funcional do controle no hardware: calibração, envio e telemetria (25/11/2026).
+- [x] MACs reais em `config_macs.h` (local, fora do git), conferidos com o MAC lido no boot das duas placas.
+- [ ] Testes de aceitação T1 a T6, com 10 repetições e medição de tempo.
+- [ ] Leitura da bateria: o carrinho informa `bat=426mV` fixo, então o divisor no GPIO 34 parece desligado. Conferir a ligação e o `BATT_DIV_RATIO_X1000`.
+- [ ] Alimentação dos motores: com a bateria fraca, as rodas chegaram a disparar. Ver a seção 15.
+
+### 12.1 Teste funcional no hardware (25/11/2026)
+
+Feito com as duas placas e o carrinho de rodas levantadas, lendo o log serial.
+
+| Item | Resultado |
+| --- | --- |
+| MACs | O MAC lido no boot de cada placa é igual ao do `config_macs.h`. O carrinho mostra o peer do controle e vice-versa. |
+| Enlace ESP-NOW | 199 de 199 envios com sucesso em 10 s (`falhas=0 erros=0`). Telemetria chegando no controle a 5 Hz. |
+| Boot sem controle | O carrinho vai a `FALHA_COM` 300 ms depois do boot (`EVT link_lost`) e fica parado até o controle aparecer. |
+| Calibração do joystick | `Centro calibrado: X=1966 Y=1922` (dentro de 1500 a 2600). |
+| Andar e parar | Quatro ciclos `PARADO → OPERANDO → PARADO` seguidos. Ao soltar o joystick, o carrinho para e **continua parado**. `rej=0`. |
+| Obstáculo | Entra em `OBSTACULO` com `dist=15cm` e `dist=14cm`. 657 leituras seguidas do sensor, todas válidas, com os motores ligados. |
+| Liberação do obstáculo | Funciona com um anteparo reto (caixa ou livro). Com a mão, o HC-SR04 dá leituras falsas de "longe" (ex.: 15 → 114 cm) e pode liberar o avanço antes da hora. |
+| Ruído dos motores | Com PWM de 5 kHz os motores chiavam e o sensor só detectava a 4–5 cm. Com **20 kHz** o chiado sumiu e a detecção passou a ser a 15 cm. |
+
+**Medições tiradas dos logs** (timestamps do carrinho, resolução de 10 ms do laço de controle; poucas amostras, não são os ensaios formais de 10 repetições):
+
+| Medição | Amostras | Resultado |
+| --- | --- | --- |
+| T6 / RNF04: `center_detected` → `motors_zero` | 2 (34179 ms e 61229 ms) | **0 ms** nas duas: os motores zeram no mesmo ciclo em que o centro chega. Somando o período de envio do controle (até 50 ms), a parada fica bem abaixo de 300 ms |
+| Obstáculo: `obstacle_enter` → `motors_zero` | 4 | **0 ms** nas quatro (mesmo ciclo) |
+| Distância de detecção (rodas levantadas) | 2 com PWM 20 kHz | 15 cm e 14 cm (limiar: 15 cm) |
+| Boot sem controle → `FALHA_COM` | 1 | `EVT link_lost` aos 378 ms do boot (300 ms de timeout + subida do Wi-Fi) |
+| T3 / RNF03: reinícios | 40 s de log, 3 partidas | 0 `Brownout`, 0 `Guru Meditation`; único `rst:` foi o da abertura da porta serial |
+| RF06/RF07: rejeição por estado | 1 | Controle ligado com o joystick fora do centro: `rej` subiu de 0 para 3 e o carrinho só andou depois do centro |
 
 ---
 
@@ -444,6 +475,8 @@ Nenhum destes testes foi executado ainda: dependem do hardware montado. Em todos
 | `MAX_PWM_PCT` | 100 | `config.h` (ajustar no T2) |
 | `BATT_DIV_RATIO_X1000` | 3000 (divisor 3:1) | `config.h` (medir o divisor real) |
 | `OBSTACLE_ENTER_CM` / `OBSTACLE_EXIT_CM` | 15 / 20 | `config.h` |
+| `PWM_FREQ_HZ` | 20000 (20 kHz) | `config.h` (seção 14.4) |
+| `DEADZONE_PCT` / `DEADZONE_X_PCT` | 20 / 25 | `config.h` (seção 14.4) |
 | `CONTROLLER_MAC` / `CAR_MAC` | MACs das placas usadas | `config_macs.h`, local (seção 5) |
 | `INVERT_*` | Todos `false` | `config.h` |
 | Canal Wi-Fi | 1 | `CHANNEL` |
@@ -470,3 +503,24 @@ Nenhum destes testes foi executado ainda: dependem do hardware montado. Em todos
 - **Sem callback de envio:** depois de 4 ciclos seguidos pulados (200 ms), a trava é liberada para o controle voltar a enviar. Sem isso, um callback perdido deixaria o carrinho em FALHA_COM para sempre.
 - **Calibração sem leitura:** se nenhuma leitura der certo, o centro fica em 2048 e o erro aparece no log. Se o centro calibrado cair em 0 ou 4095 (joystick desligado), `joystick_normalize()` devolve 0 e o controle manda neutro.
 - **Commits:** o firmware do controle foi para um único commit, porque `main.c`, `radio.c`, `ui.c` e `t4.c` dependem uns dos outros para compilar.
+
+### 14.4 Decisões do teste no hardware (25/11/2026)
+
+- **PWM dos motores de 5 kHz para 20 kHz:** a 5 kHz os motores chiavam (a frequência é audível) e o ruído atrapalhava o HC-SR04, que só detectava o obstáculo a 4–5 cm. A 20 kHz o chiado sumiu e a detecção voltou para 15 cm. O LEDC do ESP32 aceita 20 kHz com 8 bits de resolução.
+- **Zona morta do eixo Y de 10% para 20%:** com 10%, ao soltar o joystick o carrinho parava e, 100 ms depois, voltava a andar sozinho, porque a mola passava do centro. Com 20% ele para e continua parado.
+
+---
+
+## 15. Problemas encontrados no hardware e soluções
+
+| Sintoma | Causa | Solução |
+| --- | --- | --- |
+| Carrinho em `FALHA_COM`, motores parados | Controle desligado, ou MAC errado no `config_macs.h` | Ligar o controle. Conferir o MAC no boot das duas placas (seção 5) |
+| Carrinho não anda; controle mostra `Centro calibrado: X=4095 Y=4095` | Joystick com defeito ou GND solto | Trocar o joystick ou refazer o GND. Reiniciar o controle sem tocar no joystick |
+| Motores chiam ao andar | PWM de 5 kHz (audível) | `PWM_FREQ_HZ = 20000` |
+| Só para a 4–5 cm do obstáculo | Ruído dos motores no HC-SR04 com PWM de 5 kHz | PWM a 20 kHz. Capacitor de 100–470 µF + 100 nF no VCC do sensor; fios do sensor longe dos motores |
+| Volta a andar sozinho depois de soltar o joystick | Joystick passava do centro ao voltar | `DEADZONE_PCT = 20` |
+| Libera o avanço com o obstáculo ainda na frente | Leituras falsas do HC-SR04 (mão, superfície inclinada) | Testar com anteparo reto. Se precisar, aumentar `OBSTACLE_EXIT_CYCLES` |
+| Rodas disparam sem controle | Bateria fraca: a tensão cai, o ESP32 pode reiniciar e os pinos da ponte H ficam soltos | Bateria carregada; ESP32 com alimentação separada (GND comum); pull-down de 10 kΩ em IN1–IN4/ENA/ENB; capacitor de 470–1000 µF na ponte H |
+| `Connecting......` e a gravação falha | A placa não entrou em modo de gravação sozinha | Segurar o BOOT durante o `Connecting` |
+| `Acesso negado` / `Failed to detect the default serial port` | COM ocupada por um monitor aberto | Fechar o terminal do monitor e usar `-p COMx` |
