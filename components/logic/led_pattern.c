@@ -19,7 +19,7 @@ bool led_pattern_level(bool has_telem, uint8_t state, uint32_t now_ms)
     }
 
     switch (state) {
-        case ST_INIT:        /* transitório; tratado como parado [suposição] */
+        case ST_INIT:        /* transitório; tratado como parado */
         case ST_PARADO:
             return true;
         case ST_OPERANDO:

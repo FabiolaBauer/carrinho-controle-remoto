@@ -18,7 +18,7 @@
 #define CMD_PERIOD_MS           50      /**< Período de envio do controle (20 Hz) */
 #define TELEM_PERIOD_MS         200     /**< Período de telemetria do carrinho (5 Hz) */
 #define LINK_TIMEOUT_MS         300     /**< Timeout do sinal de vida do enlace (RF05) */
-#define DEADZONE_PCT            10      /**< Zona morta do eixo Y (frente/ré) do joystick (RF02) */
+#define DEADZONE_PCT            20      /**< Zona morta do eixo Y (frente/ré) do joystick (RF02) */
 #define DEADZONE_X_PCT          25      /**< Zona morta do eixo X (giro), maior para facilitar andar reto */
 
 /* MACs das placas: ficam em config_macs.h, que é local e ignorado pelo git.
@@ -55,7 +55,7 @@
 #define HCSR04_TRIG_PULSE_US    10      /**< Largura do pulso de TRIG do HC-SR04 (µs) */
 #define HCSR04_US_PER_CM        58      /**< Conversão largura do eco (µs) -> distância (cm) */
 
-#define PWM_FREQ_HZ             5000    /**< Frequência PWM dos motores */
+#define PWM_FREQ_HZ             20000   /**< Frequência PWM dos motores (20 kHz: acima da faixa audível) */
 #define PWM_DUTY_MAX            255     /**< Duty máximo com LEDC_TIMER_8_BIT (2^8 - 1) */
 #define PWM_MIN_PCT             60      /**< PWM mínimo mapeado para vencer atrito estático */
 #define MAX_PWM_PCT             100     /**< PWM máximo permitido */
